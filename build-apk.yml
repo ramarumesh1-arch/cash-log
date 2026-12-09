@@ -1,0 +1,224 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/assets app/src/main/java/com/cashlog/app
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "CashLog"
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.cashlog.app'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.cashlog.app'
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="Cash Log" android:icon="@android:drawable/ic_menu_agenda" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="true">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/cashlog/app/MainActivity.java <<'EOF'
+          package com.cashlog.app;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          public class MainActivity extends Activity {
+            private WebView w;
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              w = new WebView(this);
+              WebSettings s = w.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              w.setWebViewClient(new WebViewClient());
+              w.loadUrl("file:///android_asset/index.html");
+              setContentView(w);
+            }
+            @Override public void onBackPressed() {
+              if (w.canGoBack()) w.goBack(); else super.onBackPressed();
+            }
+          }
+          EOF
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <title>Cash Log</title>
+          <meta name="claude:search" content="Income and expense tracker for personal money. Add income and spending with a category, date and note, then see the month's balance, an income versus spending bar and a breakdown by category. Amounts are in Sri Lankan rupees (LKR), with light and dark themes. Similar to a simple budget or expense manager app.">
+          <link rel="preconnect" href="https://fonts.googleapis.com">
+          <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+          <style>
+          :root{--bg:#eef1f5;--sf:#fff;--ink:#0f1b2d;--mute:#5d6b80;--line:#dbe1ea;--inc:#0b8f6a;--exp:#d6405a;--acc:#2447d6;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+          @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--sf:#141d2e;--ink:#eaf0fb;--mute:#93a2bb;--line:#243049;--inc:#3ddba7;--exp:#ff7a90;--acc:#8aa2ff;--on:#0b1220;color-scheme:dark}}
+          :root[data-theme="dark"]{--bg:#0b1220;--sf:#141d2e;--ink:#eaf0fb;--mute:#93a2bb;--line:#243049;--inc:#3ddba7;--exp:#ff7a90;--acc:#8aa2ff;--on:#0b1220;color-scheme:dark}
+          *{box-sizing:border-box}
+          html,body{margin:0}
+          [hidden]{display:none!important}
+          body{background:var(--bg);color:var(--ink);font:16px/1.4 "DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+          button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+          button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+          #app{max-width:480px;margin:0 auto;padding:16px 20px 110px}
+          header{display:flex;justify-content:space-between;align-items:center}
+          h1{font-size:20px;margin:0;font-weight:700}
+          .cur{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--sf);font-weight:600}
+          .mn{display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px}
+          .mn button{width:40px;height:40px;font-size:24px;border-radius:50%}
+          .mn span{font-weight:600}
+          .bal p{margin:12px 0 0;color:var(--mute);font-size:14px}
+          .big{font-size:36px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
+          .big.neg{color:var(--exp)}
+          .split{height:10px;border-radius:5px;background:var(--exp);overflow:hidden;margin:14px 0 10px}
+          .split i{display:block;height:100%;background:var(--inc)}
+          .io{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+          .io b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+          b.income{background:var(--inc)}b.expense{background:var(--exp)}
+          em.income{color:var(--inc)}em.expense{color:var(--exp)}
+          h2{font-size:15px;margin:28px 0 10px;font-weight:700}
+          h3{font-size:13px;color:var(--mute);margin:16px 0 2px;font-weight:500}
+          .cr{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;padding:5px 0;font-size:14px}
+          .cr i{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+          .cr b{display:block;height:100%;background:var(--exp);border-radius:3px}
+          .cr em{font-style:normal}
+          .tx{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left;padding:12px 0;border-bottom:1px solid var(--line)}
+          .tx strong{display:block;font-weight:600}
+          .tx small{color:var(--mute);font-size:13px}
+          .tx em{font-style:normal;font-weight:600}
+          .empty{color:var(--mute)}
+          .fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;background:var(--acc);color:var(--on);font-size:32px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+          .ov{position:fixed;inset:0;background:rgba(5,10,20,.5);display:flex;align-items:flex-end}
+          .sheet{width:100%;max-width:480px;margin:0 auto;background:var(--sf);border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));animation:up .2s ease-out}
+          @keyframes up{from{transform:translateY(40px);opacity:0}}
+          @media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+          .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:14px}
+          .seg button{padding:10px;border-radius:9px;font-weight:600;color:var(--mute)}
+          .seg button.on{background:var(--sf);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+          label{display:block;font-size:14px;color:var(--mute);margin-bottom:12px}
+          input,select{display:block;width:100%;margin-top:4px;padding:11px 12px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px}
+          .err{color:var(--exp);font-size:14px;min-height:20px;margin:0 0 8px}
+          .act{display:flex;gap:10px}
+          .pri{flex:1;padding:13px;border-radius:12px;background:var(--acc);color:var(--on);font-weight:700}
+          .ghost{padding:13px 16px;border-radius:12px;border:1px solid var(--line);color:var(--exp);font-weight:600}
+          </style>
+          </head>
+          <body>
+          <main id="app"></main>
+          <button class="fab" id="fab" aria-label="Add transaction">+</button>
+          <div class="ov" id="ov" hidden onclick="if(event.target===this)closeSheet()">
+          <div class="sheet" role="dialog" aria-label="Transaction">
+          <div class="seg"><button id="bE" onclick="setType('expense')">Expense</button><button id="bI" onclick="setType('income')">Income</button></div>
+          <label>Amount<input id="amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"></label>
+          <label>Category<select id="cat"></select></label>
+          <label>Date<input id="dt" type="date"></label>
+          <label>Note<input id="note" type="text" maxlength="60" placeholder="Optional"></label>
+          <p id="err" class="err"></p>
+          <div class="act"><button id="del" class="ghost" onclick="del()" hidden>Delete</button><button class="pri" onclick="saveTx()">Save</button></div>
+          </div></div>
+          <script>
+          const $=id=>document.getElementById(id);
+          const CATS={expense:['Food','Transport','Bills','Shopping','Health','Fun','Other'],income:['Salary','Freelance','Gift','Other']};
+
+          let S={tx:[],cur:'$'};
+          try{const r=localStorage.getItem('cashlog');if(r)S={...S,...JSON.parse(r)}}catch(e){}
+          const save=()=>{try{localStorage.setItem('cashlog',JSON.stringify(S))}catch(e){}};
+          const pad=n=>String(n).padStart(2,'0');
+          const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+          let ym=ymd(new Date()).slice(0,7),type='expense',editId=null,delArm=false;
+          const fmt=n=>'LKR '+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+          const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+          function shift(k){let[y,m]=ym.split('-').map(Number);m+=k;if(m<1){m=12;y--}if(m>12){m=1;y++}ym=y+'-'+pad(m);render()}
+          function render(){
+           const[y,m]=ym.split('-').map(Number);
+           const list=S.tx.filter(t=>t.date.startsWith(ym)).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+           let inc=0,exp=0;const cat={};
+           list.forEach(t=>{if(t.type==='income')inc+=t.amt;else{exp+=t.amt;cat[t.cat]=(cat[t.cat]||0)+t.amt}});
+           const bal=inc-exp,tot=inc+exp,ip=tot?inc/tot*100:0;
+           const rows=Object.entries(cat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="cr"><span>${c}</span><i><b style="width:${v/exp*100}%"></b></i><em>${fmt(v)}</em></div>`).join('');
+           let last='',items='';
+           list.forEach(t=>{
+            if(t.date!==last){last=t.date;items+=`<h3>${new Date(t.date+'T00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</h3>`}
+            const n=esc(t.note||'');
+            items+=`<button class="tx" onclick="openSheet(${t.id})"><span><strong>${n||t.cat}</strong>${n?`<small>${t.cat}</small>`:''}</span><em class="${t.type}">${t.type==='income'?'+':'−'}${fmt(t.amt)}</em></button>`});
+           $('app').innerHTML=`<header><h1>Cash Log</h1></header>
+          <nav class="mn"><button onclick="shift(-1)" aria-label="Previous month">‹</button><span>${new Date(y,m-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})}</span><button onclick="shift(1)" aria-label="Next month">›</button></nav>
+          <section class="bal"><p>Balance</p><div class="big${bal<0?' neg':''}">${bal<0?'−':''}${fmt(bal)}</div>
+          <div class="split"${tot?'':' style="background:var(--line)"'}><i style="width:${ip}%"></i></div>
+          <div class="io"><span><b class="income"></b>Income ${fmt(inc)}</span><span><b class="expense"></b>Spent ${fmt(exp)}</span></div></section>
+          ${rows?`<section><h2>Where it went</h2>${rows}</section>`:''}
+          <section><h2>Transactions</h2>${items||'<p class="empty">Nothing here yet. Tap + to add your first entry.</p>'}</section>`}
+          function setType(t,keep){type=t;$('bE').classList.toggle('on',t==='expense');$('bI').classList.toggle('on',t==='income');$('cat').innerHTML=CATS[t].map(c=>`<option>${c}</option>`).join('');if(keep)$('cat').value=keep}
+          function openSheet(id){
+           editId=id||null;delArm=false;const t=S.tx.find(x=>x.id===id);
+           setType(t?t.type:'expense',t&&t.cat);
+           const td=ymd(new Date());
+           $('amt').value=t?t.amt:'';$('dt').value=t?t.date:(ym===td.slice(0,7)?td:ym+'-01');$('note').value=t?t.note||'':'';
+           $('err').textContent='';$('del').hidden=!t;$('del').textContent='Delete';$('ov').hidden=false;if(!t)$('amt').focus()}
+          function closeSheet(){$('ov').hidden=true}
+          function saveTx(){
+           const a=parseFloat($('amt').value),d=$('dt').value;
+           if(!(a>0)){$('err').textContent='Enter an amount greater than 0.';return}
+           if(!d){$('err').textContent='Pick a date.';return}
+           const o={type,amt:Math.round(a*100)/100,cat:$('cat').value,date:d,note:$('note').value.trim()};
+           if(editId)Object.assign(S.tx.find(x=>x.id===editId),o);else S.tx.push({id:Date.now(),...o});
+           save();ym=d.slice(0,7);closeSheet();render()}
+          function del(){
+           if(!delArm){delArm=true;$('del').textContent='Tap again to delete';return}
+           S.tx=S.tx.filter(x=>x.id!==editId);save();closeSheet();render()}
+
+          $('fab').onclick=()=>openSheet();
+          render();
+          </script>
+          </body>
+          </html>
+          EOF
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CashLog-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
